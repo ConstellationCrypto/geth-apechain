@@ -142,14 +142,16 @@ func (s *syncerV2) applyAccessList(b *bal.BlockAccessList, batch ethdb.Batch) er
 		} else {
 			// New account — initialize with defaults
 			isNew = true
-			account.Balance = new(uint256.Int)
+			account.Fixed = new(uint256.Int)
+			account.Shares = new(uint256.Int)
+			account.Debt = new(uint256.Int)
 			account.Root = types.EmptyRootHash
 			account.CodeHash = types.EmptyCodeHash[:]
 		}
 
-		// Apply balance change (last entry = post-block state)
-		if n := len(access.BalanceChanges); n > 0 {
-			account.Balance = new(uint256.Int).Set(access.BalanceChanges[n-1].PostBalance)
+		// ApeChain: a post-balance cannot be split into Flags/Fixed/Shares/Debt.
+		if len(access.BalanceChanges) > 0 {
+			return fmt.Errorf("access list balance change for %v unsupported by yield StateAccount", addr)
 		}
 
 		// Apply nonce change (last entry = post-block state)
@@ -170,7 +172,7 @@ func (s *syncerV2) applyAccessList(b *bal.BlockAccessList, batch ethdb.Batch) er
 		}
 
 		// Don't create empty accounts in flat state (EIP-161).
-		isEmpty := account.Balance.IsZero() && account.Nonce == 0 &&
+		isEmpty := account.Fixed.IsZero() && account.Shares.IsZero() && account.Debt.IsZero() && account.Nonce == 0 &&
 			bytes.Equal(account.CodeHash, types.EmptyCodeHash[:])
 		switch {
 		case isEmpty && isNew:

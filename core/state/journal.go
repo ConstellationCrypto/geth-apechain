@@ -52,6 +52,8 @@ const (
 	journalMutationKindNonce
 	journalMutationKindCode
 	journalMutationKindStorage
+	// ApeChain: debt/flag re-splits of Fixed/Shares/Debt that leave Balance() unchanged.
+	journalMutationKindYield
 	journalMutationKindCount // sentinel, must stay last
 )
 
@@ -380,12 +382,13 @@ func (j *journal) refundChange(previous uint64) {
 	j.append(refundChange{prev: previous})
 }
 
-func (j *journal) balanceChange(addr common.Address, previous *uint256.Int) {
-	prev := previous.Clone()
-	j.stashBalance(addr, prev)
+// prevBalance is the logical balance (stateObject.Balance()) before the change.
+func (j *journal) balanceChange(addr common.Address, prevBalance, prevFixed, prevShares *uint256.Int) {
+	j.stashBalance(addr, prevBalance.Clone())
 	j.append(balanceChange{
-		account: addr,
-		prev:    prev,
+		account:    addr,
+		prevFixed:  prevFixed.Clone(),
+		prevShares: prevShares.Clone(),
 	})
 }
 
@@ -459,8 +462,22 @@ type (
 
 	// Changes to individual accounts.
 	balanceChange struct {
-		account common.Address
-		prev    *uint256.Int
+		account    common.Address
+		prevFixed  *uint256.Int
+		prevShares *uint256.Int
+	}
+	debtChange struct {
+		account    common.Address
+		prevFixed  *uint256.Int
+		prevShares *uint256.Int
+		prevDebt   *uint256.Int
+	}
+	flagChange struct {
+		account      common.Address
+		prevFlags    uint8
+		prevFixed    *uint256.Int
+		prevShares   *uint256.Int
+		prevDelegate common.Address
 	}
 	nonceChange struct {
 		account common.Address
@@ -565,7 +582,9 @@ func (ch touchChange) copy() journalEntry {
 }
 
 func (ch balanceChange) revert(s *StateDB) {
-	s.getStateObject(ch.account).setBalance(ch.prev)
+	st := &s.getStateObject(ch.account).data
+	st.Fixed = ch.prevFixed
+	st.Shares = ch.prevShares
 }
 
 func (ch balanceChange) mutation() (common.Address, journalMutationKind, bool) {
@@ -574,8 +593,51 @@ func (ch balanceChange) mutation() (common.Address, journalMutationKind, bool) {
 
 func (ch balanceChange) copy() journalEntry {
 	return balanceChange{
-		account: ch.account,
-		prev:    new(uint256.Int).Set(ch.prev),
+		account:    ch.account,
+		prevFixed:  new(uint256.Int).Set(ch.prevFixed),
+		prevShares: new(uint256.Int).Set(ch.prevShares),
+	}
+}
+
+func (ch debtChange) revert(s *StateDB) {
+	st := &s.getStateObject(ch.account).data
+	st.Fixed = ch.prevFixed
+	st.Shares = ch.prevShares
+	st.Debt = ch.prevDebt
+}
+
+func (ch debtChange) mutation() (common.Address, journalMutationKind, bool) {
+	return ch.account, journalMutationKindYield, true
+}
+
+func (ch debtChange) copy() journalEntry {
+	return debtChange{
+		account:    ch.account,
+		prevFixed:  new(uint256.Int).Set(ch.prevFixed),
+		prevShares: new(uint256.Int).Set(ch.prevShares),
+		prevDebt:   new(uint256.Int).Set(ch.prevDebt),
+	}
+}
+
+func (ch flagChange) revert(s *StateDB) {
+	st := &s.getStateObject(ch.account).data
+	st.Flags = ch.prevFlags
+	st.Fixed = ch.prevFixed
+	st.Shares = ch.prevShares
+	st.Delegate = ch.prevDelegate
+}
+
+func (ch flagChange) mutation() (common.Address, journalMutationKind, bool) {
+	return ch.account, journalMutationKindYield, true
+}
+
+func (ch flagChange) copy() journalEntry {
+	return flagChange{
+		account:      ch.account,
+		prevFlags:    ch.prevFlags,
+		prevFixed:    new(uint256.Int).Set(ch.prevFixed),
+		prevShares:   new(uint256.Int).Set(ch.prevShares),
+		prevDelegate: ch.prevDelegate,
 	}
 }
 

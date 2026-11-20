@@ -408,7 +408,20 @@ func (g Alloc) OnAccount(addr *common.Address, dumpAccount state.DumpAccount) {
 }
 
 func dumpAccountToTypesAccount(dumpAccount state.DumpAccount) types.Account {
-	balance, _ := new(big.Int).SetString(dumpAccount.Balance, 0)
+	fixed := new(big.Int)
+	debt := new(big.Int)
+	if len(dumpAccount.Fixed) > 0 {
+		fixed.SetString(dumpAccount.Fixed, 0)
+	}
+	if len(dumpAccount.Debt) > 0 {
+		debt.SetString(dumpAccount.Debt, 0)
+	}
+	balance := new(big.Int).Set(fixed)
+	if balance.Cmp(debt) > 0 {
+		balance.Sub(balance, debt)
+	} else {
+		balance.SetUint64(0)
+	}
 	var storage map[common.Hash]common.Hash
 	if dumpAccount.Storage != nil {
 		storage = make(map[common.Hash]common.Hash, len(dumpAccount.Storage))
@@ -655,7 +668,9 @@ func genBinTrieFromAlloc(alloc core.GenesisAlloc, db database.NodeDatabase, grou
 			}
 		}
 		account := &types.StateAccount{
-			Balance:  uint256.MustFromBig(acc.Balance),
+			Fixed:    uint256.MustFromBig(acc.Balance),
+			Shares:   new(uint256.Int),
+			Debt:     new(uint256.Int),
 			Nonce:    acc.Nonce,
 			CodeHash: crypto.Keccak256Hash(acc.Code).Bytes(),
 			Root:     common.Hash{},

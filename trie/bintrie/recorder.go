@@ -47,13 +47,7 @@ func (r *Recorder) entry(addr common.Address) *types.Account {
 // RecordAccount upserts the nonce and balance for addr. Existing storage and
 // code on the entry are preserved.
 func (r *Recorder) RecordAccount(addr common.Address, acc *types.StateAccount) {
-	e := r.entry(addr)
-	e.Nonce = acc.Nonce
-	if acc.Balance != nil {
-		e.Balance = acc.Balance.ToBig()
-	} else {
-		e.Balance = nil
-	}
+	panic("binary trie unsupported")
 }
 
 // RecordStorage records a storage write. A zero value removes the slot.
