@@ -25,6 +25,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/trie"
+	"github.com/holiman/uint256"
 )
 
 // TestExhaustedIterator verifies the exhaustedIterator sentinel: Next is false,
@@ -102,8 +103,10 @@ func testAccountIterator(t *testing.T, scheme string) {
 		if got.Nonce != acc.nonce {
 			t.Fatalf("(%s) nonce %x: got %d, want %d", scheme, hash, got.Nonce, acc.nonce)
 		}
-		if got.Balance.Cmp(acc.balance) != 0 {
-			t.Fatalf("(%s) balance %x: got %v, want %v", scheme, hash, got.Balance, acc.balance)
+		// The test state has no share price, so the balance is Fixed minus Debt.
+		balance := new(uint256.Int).Sub(got.Fixed, got.Debt)
+		if balance.Cmp(acc.balance) != 0 {
+			t.Fatalf("(%s) balance %x: got %v, want %v", scheme, hash, balance, acc.balance)
 		}
 		// Verify address preimage resolution.
 		addr, err := acctIt.Address()
