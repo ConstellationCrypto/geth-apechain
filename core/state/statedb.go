@@ -681,6 +681,12 @@ func (s *StateDB) SelfDestruct(addr common.Address) {
 	// Convert to YieldDisabled first (unwinds delegation, converts shares to fixed),
 	// then zero Debt so SetBalance(0) fully clears all fields.
 	stateObject.SetFlags(types.YieldDisabled, nil)
+	s.journal.append(debtChange{
+		account:    addr,
+		prevFixed:  stateObject.data.Fixed.Clone(),
+		prevShares: stateObject.data.Shares.Clone(),
+		prevDebt:   stateObject.data.Debt.Clone(),
+	})
 	stateObject.data.Debt = new(uint256.Int)
 	stateObject.SetBalance(new(uint256.Int))
 
