@@ -7,21 +7,22 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/tracing"
 	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/ethereum/go-ethereum/params"
 	"github.com/holiman/uint256"
 )
 
 // revertedSelfDestructOfDelegate delegates the parent's yield to a child, then
 // creates, self-destructs and reverts the child. It returns the child's
 // balance and debt.
-func revertedSelfDestructOfDelegate(t *testing.T, arbosVersion uint64, funds *uint256.Int) (*uint256.Int, *uint256.Int) {
+func revertedSelfDestructOfDelegate(t *testing.T, activated bool, funds *uint256.Int) (*uint256.Int, *uint256.Int) {
 	t.Helper()
 	db, err := New(types.EmptyRootHash, NewDatabaseForTesting())
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.SetState(types.ArbosStateAddress, arbosVersionSlot, common.BigToHash(new(big.Int).SetUint64(arbosVersion)))
 	db.SetState(types.ArbosStateAddress, sharePriceSlot, common.BigToHash(big.NewInt(1112418342)))
+	if activated {
+		db.SetState(types.ArbosStateAddress, selfDestructDebtJournalSlot, common.BigToHash(big.NewInt(1)))
+	}
 
 	parent := common.HexToAddress("0x1000000000000000000000000000000000000001")
 	child := common.HexToAddress("0x1000000000000000000000000000000000000002")
@@ -54,7 +55,7 @@ func revertedSelfDestructOfDelegate(t *testing.T, arbosVersion uint64, funds *ui
 // balance unchanged.
 func TestRevertedSelfDestructOfDelegateKeepsBalance(t *testing.T) {
 	funds := uint256.NewInt(5_000_000_000_000_000_000)
-	balance, debt := revertedSelfDestructOfDelegate(t, params.ArbosVersion_YieldSelfDestructJournal, funds)
+	balance, debt := revertedSelfDestructOfDelegate(t, true, funds)
 	if !balance.IsZero() {
 		t.Errorf("delegate balance: got %v, want 0", balance)
 	}
@@ -63,10 +64,10 @@ func TestRevertedSelfDestructOfDelegateKeepsBalance(t *testing.T) {
 	}
 }
 
-// Blocks before the fix must replay to the result they had.
-func TestRevertedSelfDestructOfDelegateBeforeFix(t *testing.T) {
+// Blocks before activation must replay to the result they had.
+func TestRevertedSelfDestructOfDelegateBeforeActivation(t *testing.T) {
 	funds := uint256.NewInt(5_000_000_000_000_000_000)
-	balance, debt := revertedSelfDestructOfDelegate(t, params.ArbosVersion_YieldSelfDestructJournal-1, funds)
+	balance, debt := revertedSelfDestructOfDelegate(t, false, funds)
 	if !balance.Eq(funds) {
 		t.Errorf("delegate balance: got %v, want %v", balance, funds)
 	}

@@ -542,13 +542,15 @@ func mapAddress(slot *big.Int) common.Hash {
 }
 
 var (
-	arbosVersionSlot = mapAddress(big.NewInt(0))
-	sharePriceSlot   = mapAddress(big.NewInt(50))
-	shareCountSlot   = mapAddress(big.NewInt(51))
+	sharePriceSlot              = mapAddress(big.NewInt(50))
+	shareCountSlot              = mapAddress(big.NewInt(51))
+	selfDestructDebtJournalSlot = mapAddress(big.NewInt(55))
 )
 
-func (s *StateDB) arbosVersion() uint64 {
-	return s.GetState(types.ArbosStateAddress, arbosVersionSlot).Big().Uint64()
+// selfDestructDebtJournaled reports whether ArbOS has activated the journal
+// entry for the Debt reset in SelfDestruct.
+func (s *StateDB) selfDestructDebtJournaled() bool {
+	return s.GetState(types.ArbosStateAddress, selfDestructDebtJournalSlot) != (common.Hash{})
 }
 
 func (s *StateDB) GetSharePrice() uint64 {
@@ -686,8 +688,8 @@ func (s *StateDB) SelfDestruct(addr common.Address) {
 	// Convert to YieldDisabled first (unwinds delegation, converts shares to fixed),
 	// then zero Debt so SetBalance(0) fully clears all fields.
 	stateObject.SetFlags(types.YieldDisabled, nil)
-	// Earlier versions must replay with the unjournaled write.
-	if s.arbosVersion() >= params.ArbosVersion_YieldSelfDestructJournal {
+	// Blocks before activation must replay with the unjournaled write.
+	if s.selfDestructDebtJournaled() {
 		s.journal.append(debtChange{
 			account:    addr,
 			prevFixed:  stateObject.data.Fixed.Clone(),
